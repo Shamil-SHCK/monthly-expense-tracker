@@ -1,0 +1,52 @@
+# Sensitive / machine-specific files
+local.properties
+keystore.properties
+signing.properties
+secrets.properties
+.env
+.env.*
+
+# Signing keys & certificates
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+
+# Encrypted backups & local databases
+*.enc
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+
+# Built application files
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Gradle & Kotlin build artifacts
+.gradle/
+.kotlin/
+build/
+*/build/
+captures/
+.cxx/
+.externalNativeBuild/
+
+# Android Studio / IntelliJ IDEA
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# Logs & profiling
+*.log
+*.hprof
+
+# OS-specific files
+.DS_Store
+Thumbs.db
+desktop.ini
