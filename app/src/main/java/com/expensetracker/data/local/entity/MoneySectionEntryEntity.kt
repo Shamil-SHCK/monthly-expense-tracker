@@ -25,5 +25,6 @@ data class MoneySectionEntryEntity(
     val amountMinor: Long,
     val note: String? = null,
     val timestamp: Long = System.currentTimeMillis(),
-    val isSettled: Boolean = false
+    val isSettled: Boolean = false,
+    val linkedTransactionId: Long? = null
 )

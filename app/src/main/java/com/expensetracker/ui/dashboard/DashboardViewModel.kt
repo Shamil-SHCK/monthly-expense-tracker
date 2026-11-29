@@ -160,33 +160,31 @@ class DashboardViewModel @Inject constructor(
                 paymentMode = paymentMode,
                 note = cleanNote
             )
-            if (existingId == null) {
-                repository.insertTransaction(entity)
-                if (type == "EXPENSE" && paymentMode == "Savings") {
-                    val catName = uiState.value.categories.find { it.id == categoryId }?.name ?: "Expense"
-                    val entryTitle = cleanNote ?: "$catName (From Savings)"
-                    repository.recordSavingsExpense(
-                        title = entryTitle,
-                        amountMinor = amountMinor,
-                        note = cleanNote,
-                        timestamp = timestamp
-                    )
-                }
-            } else {
-                repository.updateTransaction(entity)
-            }
+            val catName = uiState.value.categories.find { it.id == categoryId }?.name ?: "Expense"
+            val entryTitle = cleanNote ?: "$catName (From Savings)"
+            repository.saveTransactionWithSavingsSync(
+                transaction = entity,
+                isEdit = existingId != null,
+                savingsEntryTitle = entryTitle
+            )
         }
     }
 
     fun deleteTransaction(transaction: TransactionEntity) {
         viewModelScope.launch {
-            repository.deleteTransaction(transaction)
+            repository.deleteTransactionWithSavingsSync(transaction)
         }
     }
 
     fun restoreTransaction(transaction: TransactionEntity) {
         viewModelScope.launch {
-            repository.insertTransaction(transaction)
+            val catName = uiState.value.categories.find { it.id == transaction.categoryId }?.name ?: "Expense"
+            val entryTitle = transaction.note ?: "$catName (From Savings)"
+            repository.saveTransactionWithSavingsSync(
+                transaction = transaction,
+                isEdit = false,
+                savingsEntryTitle = entryTitle
+            )
         }
     }
 }

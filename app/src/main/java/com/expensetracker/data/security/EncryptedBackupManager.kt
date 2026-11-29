@@ -80,6 +80,7 @@ class EncryptedBackupManager @Inject constructor(
                         put("note", entry.note ?: JSONObject.NULL)
                         put("timestamp", entry.timestamp)
                         put("isSettled", entry.isSettled)
+                        put("linkedTransactionId", entry.linkedTransactionId ?: JSONObject.NULL)
                     })
                 }
             })
@@ -199,7 +200,8 @@ class EncryptedBackupManager @Inject constructor(
                             amountMinor = obj.getLong("amountMinor"),
                             note = if (obj.isNull("note")) null else obj.getString("note"),
                             timestamp = obj.getLong("timestamp"),
-                            isSettled = obj.optBoolean("isSettled", false)
+                            isSettled = obj.optBoolean("isSettled", false),
+                            linkedTransactionId = if (obj.isNull("linkedTransactionId")) null else obj.optLong("linkedTransactionId")
                         )
                     )
                 }

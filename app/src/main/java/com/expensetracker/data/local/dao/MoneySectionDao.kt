@@ -58,6 +58,9 @@ interface MoneySectionDao {
     @Delete
     suspend fun deleteEntry(entry: MoneySectionEntryEntity)
 
+    @Query("DELETE FROM money_section_entries WHERE linkedTransactionId = :transactionId")
+    suspend fun deleteEntryByLinkedTransactionId(transactionId: Long)
+
     @Query("DELETE FROM money_section_entries")
     suspend fun deleteAllEntries()
 

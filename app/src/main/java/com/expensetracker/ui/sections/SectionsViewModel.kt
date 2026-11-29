@@ -2,6 +2,7 @@ package com.expensetracker.ui.sections
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.expensetracker.data.local.entity.CategoryEntity
 import com.expensetracker.data.local.entity.MoneySectionEntity
 import com.expensetracker.data.local.entity.MoneySectionEntryEntity
 import com.expensetracker.data.local.model.MoneySectionWithEntries
@@ -22,6 +23,7 @@ data class SectionsUiState(
     val totalSavingsMinor: Long = 0L,
     val totalCreditToGetMinor: Long = 0L,
     val totalCreditToGiveMinor: Long = 0L,
+    val expenseCategories: List<CategoryEntity> = emptyList(),
     val currencySymbol: String = UserPreferencesRepository.DEFAULT_CURRENCY
 ) {
     val selectedSection: MoneySectionWithEntries?
@@ -38,6 +40,7 @@ class SectionsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            repository.ensureDefaultCategories()
             repository.ensureDefaultSections()
         }
     }
@@ -45,8 +48,9 @@ class SectionsViewModel @Inject constructor(
     val uiState: StateFlow<SectionsUiState> = combine(
         repository.getAllSectionsWithEntries(),
         selectedSectionId,
+        repository.getCategoriesByType("EXPENSE"),
         userPreferencesRepository.currencySymbol
-    ) { sections, currentId, currency ->
+    ) { sections, currentId, expenseCategories, currency ->
         val sortedSections = sections.map { item ->
             item.copy(entries = item.entries.sortedWith(compareBy<MoneySectionEntryEntity> { it.isSettled }.thenByDescending { it.timestamp }.thenByDescending { it.id }))
         }
@@ -75,6 +79,7 @@ class SectionsViewModel @Inject constructor(
             totalSavingsMinor = savingsTotal,
             totalCreditToGetMinor = toGetTotal,
             totalCreditToGiveMinor = toGiveTotal,
+            expenseCategories = expenseCategories,
             currencySymbol = currency
         )
     }.stateIn(
@@ -183,6 +188,41 @@ class SectionsViewModel @Inject constructor(
                 addedAmountMinor = addedAmountMinor,
                 additionalNote = note,
                 timestamp = System.currentTimeMillis()
+            )
+        }
+    }
+
+    fun reduceCredit(
+        entry: MoneySectionEntryEntity,
+        reducedAmountMinor: Long,
+        note: String?
+    ) {
+        viewModelScope.launch {
+            repository.reduceCreditEntry(
+                entry = entry,
+                reducedAmountMinor = reducedAmountMinor,
+                additionalNote = note,
+                timestamp = System.currentTimeMillis()
+            )
+        }
+    }
+
+    fun spendFromSection(
+        section: MoneySectionEntity,
+        title: String,
+        amountMinor: Long,
+        categoryId: Long,
+        note: String?,
+        timestamp: Long
+    ) {
+        viewModelScope.launch {
+            repository.spendFromSection(
+                section = section,
+                title = title,
+                amountMinor = amountMinor,
+                categoryId = categoryId,
+                note = note,
+                timestamp = timestamp
             )
         }
     }

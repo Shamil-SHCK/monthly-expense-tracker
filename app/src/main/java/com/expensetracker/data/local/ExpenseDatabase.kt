@@ -19,7 +19,7 @@ import com.expensetracker.data.local.entity.TransactionEntity
         MoneySectionEntity::class,
         MoneySectionEntryEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class ExpenseDatabase : RoomDatabase() {
@@ -59,6 +59,14 @@ abstract class ExpenseDatabase : RoomDatabase() {
                 )
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_money_section_entries_sectionId` ON `money_section_entries` (`sectionId`)"
+                )
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `money_section_entries` ADD COLUMN `linkedTransactionId` INTEGER DEFAULT NULL"
                 )
             }
         }
