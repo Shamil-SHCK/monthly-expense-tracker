@@ -151,11 +151,13 @@ class ReportsViewModel @Inject constructor(
     suspend fun exportPdf(outputStream: OutputStream) = withContext(Dispatchers.IO) {
         val state = uiState.value
         val (start, end) = DateUtils.monthRangeMillis(state.selectedMonth)
+        val openingBalance = repository.getNetBalanceBeforeOnce(start)
         val transactions = repository.getTransactionsInRangeOnce(start, end)
         PdfReportGenerator.generateMonthlyReport(
             outputStream = outputStream,
             month = state.selectedMonth,
             transactions = transactions,
+            openingBalanceMinor = openingBalance,
             totalIncomeMinor = state.totalIncomeMinor,
             totalExpenseMinor = state.totalExpenseMinor,
             currencySymbol = state.currencySymbol

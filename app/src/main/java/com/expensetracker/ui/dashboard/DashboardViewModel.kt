@@ -22,6 +22,7 @@ import javax.inject.Inject
 
 data class DashboardUiState(
     val selectedMonth: YearMonth = YearMonth.now(),
+    val openingBalanceMinor: Long = 0L,
     val totalIncomeMinor: Long = 0L,
     val totalExpenseMinor: Long = 0L,
     val netBalanceMinor: Long = 0L,
@@ -66,8 +67,15 @@ class DashboardViewModel @Inject constructor(
         repository.getTotalByTypeInRange("EXPENSE", start, end)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val openingBalanceFlow = selectedMonth.flatMapLatest { month ->
+        val (start, _) = DateUtils.monthRangeMillis(month)
+        repository.getNetBalanceBefore(start)
+    }
+
     val uiState: StateFlow<DashboardUiState> = combine(
         selectedMonth,
+        openingBalanceFlow,
         monthIncomeFlow,
         monthExpenseFlow,
         monthTransactionsFlow,
@@ -77,15 +85,16 @@ class DashboardViewModel @Inject constructor(
         typeFilter
     ) { values ->
         val month = values[0] as YearMonth
-        val income = values[1] as Long
-        val expense = values[2] as Long
+        val opening = values[1] as Long
+        val income = values[2] as Long
+        val expense = values[3] as Long
         @Suppress("UNCHECKED_CAST")
-        val allTransactions = values[3] as List<TransactionWithCategory>
+        val allTransactions = values[4] as List<TransactionWithCategory>
         @Suppress("UNCHECKED_CAST")
-        val categories = values[4] as List<CategoryEntity>
-        val currency = values[5] as String
-        val query = values[6] as String
-        val filter = values[7] as String
+        val categories = values[5] as List<CategoryEntity>
+        val currency = values[6] as String
+        val query = values[7] as String
+        val filter = values[8] as String
 
         val trimmedQuery = query.trim().lowercase()
         val filtered = allTransactions.filter { item ->
@@ -99,9 +108,10 @@ class DashboardViewModel @Inject constructor(
 
         DashboardUiState(
             selectedMonth = month,
+            openingBalanceMinor = opening,
             totalIncomeMinor = income,
             totalExpenseMinor = expense,
-            netBalanceMinor = income - expense,
+            netBalanceMinor = opening + income - expense,
             transactions = filtered,
             categories = categories,
             currencySymbol = currency,
@@ -152,6 +162,16 @@ class DashboardViewModel @Inject constructor(
             )
             if (existingId == null) {
                 repository.insertTransaction(entity)
+                if (type == "EXPENSE" && paymentMode == "Savings") {
+                    val catName = uiState.value.categories.find { it.id == categoryId }?.name ?: "Expense"
+                    val entryTitle = cleanNote ?: "$catName (From Savings)"
+                    repository.recordSavingsExpense(
+                        title = entryTitle,
+                        amountMinor = amountMinor,
+                        note = cleanNote,
+                        timestamp = timestamp
+                    )
+                }
             } else {
                 repository.updateTransaction(entity)
             }

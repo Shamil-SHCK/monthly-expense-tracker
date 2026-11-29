@@ -2,6 +2,7 @@ package com.expensetracker.ui.navigation
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
@@ -22,16 +23,19 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.expensetracker.ui.dashboard.DashboardScreen
 import com.expensetracker.ui.reports.ReportsScreen
+import com.expensetracker.ui.sections.SectionsScreen
 import com.expensetracker.ui.settings.SettingsScreen
 
 sealed class Screen(val route: String, val label: String, val icon: ImageVector) {
     data object Dashboard : Screen("dashboard", "Dashboard", Icons.Default.Home)
+    data object Sections : Screen("sections", "Sections", Icons.Default.AccountBalanceWallet)
     data object Reports : Screen("reports", "Reports", Icons.Default.BarChart)
     data object Settings : Screen("settings", "Settings", Icons.Default.Settings)
 }
 
 private val BOTTOM_NAV_ITEMS = listOf(
     Screen.Dashboard,
+    Screen.Sections,
     Screen.Reports,
     Screen.Settings
 )
@@ -72,6 +76,9 @@ fun ExpenseNavGraph(onLockNow: () -> Unit = {}) {
         ) {
             composable(Screen.Dashboard.route) {
                 DashboardScreen()
+            }
+            composable(Screen.Sections.route) {
+                SectionsScreen()
             }
             composable(Screen.Reports.route) {
                 ReportsScreen()

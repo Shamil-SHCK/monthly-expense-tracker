@@ -6,6 +6,7 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.expensetracker.data.local.ExpenseDatabase
 import com.expensetracker.data.local.dao.CategoryDao
+import com.expensetracker.data.local.dao.MoneySectionDao
 import com.expensetracker.data.local.dao.TransactionDao
 import com.expensetracker.data.security.DatabaseKeyManager
 import dagger.Module
@@ -45,13 +46,19 @@ object DatabaseModule {
             ExpenseDatabase.DATABASE_NAME
         )
             .openHelperFactory(factory)
+            .addMigrations(ExpenseDatabase.MIGRATION_1_2)
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     super.onCreate(db)
                     CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                        val categoryDao = databaseProvider.get().categoryDao()
+                        val database = databaseProvider.get()
+                        val categoryDao = database.categoryDao()
                         if (categoryDao.countCategories() == 0) {
                             categoryDao.insertAll(ExpenseDatabase.DEFAULT_CATEGORIES)
+                        }
+                        val sectionDao = database.moneySectionDao()
+                        if (sectionDao.countSections() == 0) {
+                            sectionDao.insertSections(ExpenseDatabase.DEFAULT_SECTIONS)
                         }
                     }
                 }
@@ -66,4 +73,8 @@ object DatabaseModule {
     @Provides
     fun provideCategoryDao(database: ExpenseDatabase): CategoryDao =
         database.categoryDao()
+
+    @Provides
+    fun provideMoneySectionDao(database: ExpenseDatabase): MoneySectionDao =
+        database.moneySectionDao()
 }

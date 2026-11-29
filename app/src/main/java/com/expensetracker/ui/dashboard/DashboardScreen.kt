@@ -104,6 +104,7 @@ fun DashboardScreen(
 
             item {
                 SummaryCardsRow(
+                    openingMinor = uiState.openingBalanceMinor,
                     incomeMinor = uiState.totalIncomeMinor,
                     expenseMinor = uiState.totalExpenseMinor,
                     netMinor = uiState.netBalanceMinor,
@@ -245,6 +246,7 @@ private fun MonthSelectorHeader(
 
 @Composable
 private fun SummaryCardsRow(
+    openingMinor: Long,
     incomeMinor: Long,
     expenseMinor: Long,
     netMinor: Long,
@@ -270,6 +272,15 @@ private fun SummaryCardsRow(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
+                if (openingMinor != 0L) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    val prefix = if (openingMinor > 0L) "+" else ""
+                    Text(
+                        text = "Carried forward: $prefix${CurrencyUtils.formatAmount(openingMinor, currencySymbol)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                    )
+                }
             }
         }
 
