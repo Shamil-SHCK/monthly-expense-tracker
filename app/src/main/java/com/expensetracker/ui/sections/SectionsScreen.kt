@@ -1,4 +1,4 @@
-package com.expensetracker.ui.sections
+﻿package com.expensetracker.ui.sections
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -7,6 +7,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -36,6 +39,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -57,6 +61,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +78,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.expensetracker.data.local.entity.CategoryEntity
 import com.expensetracker.data.local.entity.MoneySectionEntity
 import com.expensetracker.data.local.entity.MoneySectionEntryEntity
 import com.expensetracker.util.CurrencyUtils
@@ -94,6 +100,8 @@ fun SectionsScreen(
     var showEntrySheet by remember { mutableStateOf(false) }
     var editingEntry by remember { mutableStateOf<MoneySectionEntryEntity?>(null) }
     var addingToCreditEntry by remember { mutableStateOf<MoneySectionEntryEntity?>(null) }
+    var reducingCreditEntry by remember { mutableStateOf<MoneySectionEntryEntity?>(null) }
+    var showSpendFromSavingsSheet by remember { mutableStateOf(false) }
 
     val selected = uiState.selectedSection
 
@@ -199,6 +207,18 @@ fun SectionsScreen(
                                     color = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                             }
+                            if (!isCreditSection) {
+                                FilledTonalButton(
+                                    onClick = { showSpendFromSavingsSheet = true }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Remove,
+                                        contentDescription = null,
+                                        modifier = Modifier.padding(end = 4.dp)
+                                    )
+                                    Text("Expense")
+                                }
+                            }
                             if (!selected.section.isDefault) {
                                 IconButton(onClick = { renamingSection = selected.section }) {
                                     Icon(
@@ -259,6 +279,11 @@ fun SectionsScreen(
                             },
                             onAddAmount = if (isCreditSection && !entry.isSettled) {
                                 { addingToCreditEntry = entry }
+                            } else {
+                                null
+                            },
+                            onReduceAmount = if (isCreditSection && !entry.isSettled) {
+                                { reducingCreditEntry = entry }
                             } else {
                                 null
                             },
@@ -368,6 +393,39 @@ fun SectionsScreen(
             }
         )
     }
+
+    reducingCreditEntry?.let { targetEntry ->
+        ReduceCreditDialog(
+            entry = targetEntry,
+            sectionKind = selected?.section?.kind ?: "CREDIT_TO_GET",
+            currencySymbol = uiState.currencySymbol,
+            onDismiss = { reducingCreditEntry = null },
+            onConfirm = { reducedMinor, note ->
+                viewModel.reduceCredit(targetEntry, reducedMinor, note)
+                reducingCreditEntry = null
+            }
+        )
+    }
+
+    if (showSpendFromSavingsSheet && selected != null) {
+        SpendFromSectionBottomSheet(
+            sectionName = selected.section.name,
+            categories = uiState.expenseCategories,
+            currencySymbol = uiState.currencySymbol,
+            onDismiss = { showSpendFromSavingsSheet = false },
+            onSave = { title, amountMinor, categoryId, note, timestamp ->
+                viewModel.spendFromSection(
+                    section = selected.section,
+                    title = title,
+                    amountMinor = amountMinor,
+                    categoryId = categoryId,
+                    note = note,
+                    timestamp = timestamp
+                )
+                showSpendFromSavingsSheet = false
+            }
+        )
+    }
 }
 
 @Composable
@@ -441,6 +499,7 @@ private fun SwipeableSectionEntryItem(
     currencySymbol: String,
     onClick: () -> Unit,
     onAddAmount: (() -> Unit)?,
+    onReduceAmount: (() -> Unit)?,
     onToggleSettled: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -525,10 +584,10 @@ private fun SwipeableSectionEntryItem(
                     val subtitle = buildString {
                         append(DateUtils.formatDateOnly(entry.timestamp))
                         if (entry.isSettled) {
-                            append(" • Settled")
+                            append(" â€¢ Settled")
                         }
                         if (!entry.note.isNullOrBlank()) {
-                            append(" • ")
+                            append(" â€¢ ")
                             append(entry.note)
                         }
                     }
@@ -557,6 +616,15 @@ private fun SwipeableSectionEntryItem(
                     color = amtColor,
                     textDecoration = if (entry.isSettled) TextDecoration.LineThrough else null
                 )
+                if (onReduceAmount != null) {
+                    IconButton(onClick = onReduceAmount) {
+                        Icon(
+                            imageVector = Icons.Default.Remove,
+                            contentDescription = "Reduce credit",
+                            tint = Color(0xFF2E7D32)
+                        )
+                    }
+                }
                 if (onAddAmount != null) {
                     IconButton(onClick = onAddAmount) {
                         Icon(
@@ -587,11 +655,11 @@ private fun AddCreditAmountDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add Amount — ${entry.title}") },
+        title = { Text("Add Amount â€” ${entry.title}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Current: ${CurrencyUtils.formatAmount(entry.amountMinor, currencySymbol)}  →  New Total: ${CurrencyUtils.formatAmount(newTotalMinor, currencySymbol)}",
+                    text = "Current: ${CurrencyUtils.formatAmount(entry.amountMinor, currencySymbol)}  â†’  New Total: ${CurrencyUtils.formatAmount(newTotalMinor, currencySymbol)}",
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.primary
@@ -639,6 +707,259 @@ private fun AddCreditAmountDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
+}
+
+@Composable
+private fun ReduceCreditDialog(
+    entry: MoneySectionEntryEntity,
+    sectionKind: String,
+    currencySymbol: String,
+    onDismiss: () -> Unit,
+    onConfirm: (reducedMinor: Long, note: String?) -> Unit
+) {
+    var amountText by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    val reducedPreviewMinor = CurrencyUtils.parseToMinorUnits(amountText) ?: 0L
+    val remainingPreviewMinor = (entry.amountMinor - reducedPreviewMinor).coerceAtLeast(0L)
+    val actionWord = if (sectionKind == "CREDIT_TO_GET") "Received" else "Paid"
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("$actionWord from ${entry.title}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Current: ${CurrencyUtils.formatAmount(entry.amountMinor, currencySymbol)}  â†’  Remaining: ${CurrencyUtils.formatAmount(remainingPreviewMinor, currencySymbol)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFF2E7D32)
+                )
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { input ->
+                        if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                            amountText = input
+                            error = null
+                        }
+                    },
+                    label = { Text("Amount $actionWord ($currencySymbol)") },
+                    prefix = { Text("$currencySymbol ") },
+                    isError = error != null,
+                    supportingText = error?.let { { Text(it) } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text("Note (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val minor = CurrencyUtils.parseToMinorUnits(amountText)
+                    if (minor == null) {
+                        error = "Enter a valid amount greater than 0"
+                        return@Button
+                    }
+                    if (minor > entry.amountMinor) {
+                        error = "Cannot exceed current balance (${CurrencyUtils.formatAmount(entry.amountMinor, currencySymbol)})"
+                        return@Button
+                    }
+                    onConfirm(minor, note)
+                }
+            ) {
+                Text("Reduce")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun SpendFromSectionBottomSheet(
+    sectionName: String,
+    categories: List<CategoryEntity>,
+    currencySymbol: String,
+    onDismiss: () -> Unit,
+    onSave: (
+        title: String,
+        amountMinor: Long,
+        categoryId: Long,
+        note: String?,
+        timestamp: Long
+    ) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var title by remember { mutableStateOf("") }
+    var titleError by remember { mutableStateOf<String?>(null) }
+    var amountText by remember { mutableStateOf("") }
+    var amountError by remember { mutableStateOf<String?>(null) }
+    var selectedCategoryId by remember { mutableLongStateOf(categories.firstOrNull()?.id ?: 0L) }
+    var note by remember { mutableStateOf("") }
+    var timestamp by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    LaunchedEffect(categories) {
+        if (categories.none { it.id == selectedCategoryId }) {
+            selectedCategoryId = categories.firstOrNull()?.id ?: 0L
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Expense from $sectionName",
+                style = MaterialTheme.typography.titleLarge
+            )
+            Text(
+                text = "Deducts from your $sectionName total and logs the expense in your history.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            OutlinedTextField(
+                value = title,
+                onValueChange = {
+                    title = it
+                    titleError = null
+                },
+                label = { Text("Item / Purpose (e.g. New Phone, College IV)") },
+                isError = titleError != null,
+                supportingText = titleError?.let { { Text(it) } },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { input ->
+                    if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                        amountText = input
+                        amountError = null
+                    }
+                },
+                label = { Text("Amount ($currencySymbol)") },
+                prefix = { Text("$currencySymbol ") },
+                isError = amountError != null,
+                supportingText = amountError?.let { { Text(it) } },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Text(
+                text = "Category",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                categories.forEach { cat ->
+                    FilterChip(
+                        selected = cat.id == selectedCategoryId,
+                        onClick = { selectedCategoryId = cat.id },
+                        label = { Text(cat.name) }
+                    )
+                }
+            }
+
+            OutlinedButton(
+                onClick = { showDatePicker = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CalendarToday,
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 8.dp)
+                )
+                Text("Date: ${DateUtils.formatDateOnly(timestamp)}")
+            }
+
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = { Text("Note (optional)") },
+                maxLines = 2,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Cancel")
+                }
+                Button(
+                    onClick = {
+                        if (title.trim().isEmpty()) {
+                            titleError = "Enter an item or purpose"
+                            return@Button
+                        }
+                        val minor = CurrencyUtils.parseToMinorUnits(amountText)
+                        if (minor == null) {
+                            amountError = "Enter a valid amount greater than 0"
+                            return@Button
+                        }
+                        if (selectedCategoryId == 0L) {
+                            amountError = "Please select a category"
+                            return@Button
+                        }
+                        onSave(title, minor, selectedCategoryId, note, timestamp)
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Save Expense")
+                }
+            }
+        }
+    }
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = timestamp)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { timestamp = it }
+                        showDatePicker = false
+                    }
+                ) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
 }
 
 @Composable

@@ -109,24 +109,81 @@ class ExpenseRepository @Inject constructor(
     suspend fun insertSectionEntry(entry: MoneySectionEntryEntity): Long =
         moneySectionDao.insertEntry(entry)
 
-    suspend fun recordSavingsExpense(
+    suspend fun saveTransactionWithSavingsSync(
+        transaction: TransactionEntity,
+        isEdit: Boolean,
+        savingsEntryTitle: String
+    ) {
+        ensureDefaultSections()
+        database.withTransaction {
+            val txId = if (isEdit) {
+                transactionDao.update(transaction)
+                moneySectionDao.deleteEntryByLinkedTransactionId(transaction.id)
+                transaction.id
+            } else {
+                transactionDao.insert(transaction)
+            }
+
+            if (transaction.type == "EXPENSE" && transaction.paymentMode == "Savings") {
+                val savingsSection = moneySectionDao.getSectionByKind("SAVINGS")
+                if (savingsSection != null) {
+                    moneySectionDao.insertEntry(
+                        MoneySectionEntryEntity(
+                            sectionId = savingsSection.id,
+                            title = savingsEntryTitle,
+                            amountMinor = -transaction.amountMinor,
+                            note = transaction.note,
+                            timestamp = transaction.timestamp,
+                            isSettled = false,
+                            linkedTransactionId = txId
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun deleteTransactionWithSavingsSync(transaction: TransactionEntity) {
+        database.withTransaction {
+            moneySectionDao.deleteEntryByLinkedTransactionId(transaction.id)
+            transactionDao.delete(transaction)
+        }
+    }
+
+    suspend fun spendFromSection(
+        section: MoneySectionEntity,
         title: String,
         amountMinor: Long,
+        categoryId: Long,
         note: String?,
         timestamp: Long
     ) {
-        ensureDefaultSections()
-        val savingsSection = moneySectionDao.getSectionByKind("SAVINGS") ?: return
-        moneySectionDao.insertEntry(
-            MoneySectionEntryEntity(
-                sectionId = savingsSection.id,
-                title = title,
-                amountMinor = -amountMinor,
-                note = note,
-                timestamp = timestamp,
-                isSettled = false
+        val cleanTitle = title.trim()
+        val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
+        val modeLabel = if (section.kind == "SAVINGS") "Savings" else "Section: ${section.name}"
+        database.withTransaction {
+            val txId = transactionDao.insert(
+                TransactionEntity(
+                    type = "EXPENSE",
+                    amountMinor = amountMinor,
+                    categoryId = categoryId,
+                    timestamp = timestamp,
+                    paymentMode = modeLabel,
+                    note = cleanNote ?: cleanTitle
+                )
             )
-        )
+            moneySectionDao.insertEntry(
+                MoneySectionEntryEntity(
+                    sectionId = section.id,
+                    title = cleanTitle,
+                    amountMinor = -amountMinor,
+                    note = cleanNote,
+                    timestamp = timestamp,
+                    isSettled = false,
+                    linkedTransactionId = txId
+                )
+            )
+        }
     }
 
     suspend fun findUnsettledCreditEntry(sectionId: Long, personName: String): MoneySectionEntryEntity? =
@@ -146,6 +203,28 @@ class ExpenseRepository @Inject constructor(
         moneySectionDao.updateEntry(
             entry.copy(
                 amountMinor = entry.amountMinor + addedAmountMinor,
+                note = mergedNote,
+                timestamp = timestamp
+            )
+        )
+    }
+
+    suspend fun reduceCreditEntry(
+        entry: MoneySectionEntryEntity,
+        reducedAmountMinor: Long,
+        additionalNote: String?,
+        timestamp: Long
+    ) {
+        val remaining = (entry.amountMinor - reducedAmountMinor).coerceAtLeast(0L)
+        val mergedNote = when {
+            additionalNote.isNullOrBlank() -> entry.note
+            entry.note.isNullOrBlank() -> additionalNote.trim()
+            else -> "${entry.note}; ${additionalNote.trim()}"
+        }
+        moneySectionDao.updateEntry(
+            entry.copy(
+                amountMinor = remaining,
+                isSettled = remaining == 0L,
                 note = mergedNote,
                 timestamp = timestamp
             )

@@ -30,13 +30,13 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions ORDER BY timestamp ASC, id ASC")
     suspend fun getAllTransactionsOnce(): List<TransactionEntity>
 
-    @Query("SELECT COALESCE(SUM(amountMinor), 0) FROM transactions WHERE type = :type AND paymentMode != 'Savings' AND timestamp >= :startMillis AND timestamp < :endMillis")
+    @Query("SELECT COALESCE(SUM(amountMinor), 0) FROM transactions WHERE type = :type AND paymentMode != 'Savings' AND paymentMode NOT LIKE 'Section:%' AND timestamp >= :startMillis AND timestamp < :endMillis")
     fun getTotalByTypeInRange(type: String, startMillis: Long, endMillis: Long): Flow<Long>
 
-    @Query("SELECT COALESCE(SUM(CASE WHEN type = 'INCOME' THEN amountMinor WHEN paymentMode = 'Savings' THEN 0 ELSE -amountMinor END), 0) FROM transactions WHERE timestamp < :beforeMillis")
+    @Query("SELECT COALESCE(SUM(CASE WHEN type = 'INCOME' THEN amountMinor WHEN paymentMode = 'Savings' OR paymentMode LIKE 'Section:%' THEN 0 ELSE -amountMinor END), 0) FROM transactions WHERE timestamp < :beforeMillis")
     fun getNetBalanceBefore(beforeMillis: Long): Flow<Long>
 
-    @Query("SELECT COALESCE(SUM(CASE WHEN type = 'INCOME' THEN amountMinor WHEN paymentMode = 'Savings' THEN 0 ELSE -amountMinor END), 0) FROM transactions WHERE timestamp < :beforeMillis")
+    @Query("SELECT COALESCE(SUM(CASE WHEN type = 'INCOME' THEN amountMinor WHEN paymentMode = 'Savings' OR paymentMode LIKE 'Section:%' THEN 0 ELSE -amountMinor END), 0) FROM transactions WHERE timestamp < :beforeMillis")
     suspend fun getNetBalanceBeforeOnce(beforeMillis: Long): Long
 
     @Query(

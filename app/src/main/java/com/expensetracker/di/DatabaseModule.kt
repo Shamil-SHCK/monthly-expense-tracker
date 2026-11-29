@@ -46,7 +46,7 @@ object DatabaseModule {
             ExpenseDatabase.DATABASE_NAME
         )
             .openHelperFactory(factory)
-            .addMigrations(ExpenseDatabase.MIGRATION_1_2)
+            .addMigrations(ExpenseDatabase.MIGRATION_1_2, ExpenseDatabase.MIGRATION_2_3)
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     super.onCreate(db)
