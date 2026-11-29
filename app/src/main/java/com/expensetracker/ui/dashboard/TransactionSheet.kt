@@ -46,7 +46,8 @@ import com.expensetracker.data.local.model.TransactionWithCategory
 import com.expensetracker.util.CurrencyUtils
 import com.expensetracker.util.DateUtils
 
-private val PAYMENT_MODES = listOf("Cash", "UPI", "Card", "Bank")
+private val INCOME_PAYMENT_MODES = listOf("Cash", "UPI", "Card", "Bank")
+private val EXPENSE_PAYMENT_MODES = listOf("Cash", "UPI", "Card", "Bank", "Savings")
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -85,14 +86,18 @@ fun TransactionBottomSheet(
         mutableLongStateOf(existing?.transaction?.categoryId ?: 0L)
     }
 
+    var paymentMode by remember(existing) {
+        mutableStateOf(existing?.transaction?.paymentMode ?: "UPI")
+    }
+    val availableModes = if (type == "EXPENSE") EXPENSE_PAYMENT_MODES else INCOME_PAYMENT_MODES
+
     LaunchedEffect(type, filteredCategories) {
         if (filteredCategories.none { it.id == selectedCategoryId }) {
             selectedCategoryId = filteredCategories.firstOrNull()?.id ?: 0L
         }
-    }
-
-    var paymentMode by remember(existing) {
-        mutableStateOf(existing?.transaction?.paymentMode ?: "UPI")
+        if (type == "INCOME" && paymentMode == "Savings") {
+            paymentMode = "UPI"
+        }
     }
     var timestamp by remember(existing) {
         mutableLongStateOf(existing?.transaction?.timestamp ?: System.currentTimeMillis())
@@ -180,13 +185,21 @@ fun TransactionBottomSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                PAYMENT_MODES.forEach { mode ->
+                availableModes.forEach { mode ->
                     FilterChip(
                         selected = mode == paymentMode,
                         onClick = { paymentMode = mode },
                         label = { Text(mode) }
                     )
                 }
+            }
+
+            if (type == "EXPENSE" && paymentMode == "Savings") {
+                Text(
+                    text = "This expense will be deducted from your Savings section.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
 
             OutlinedButton(

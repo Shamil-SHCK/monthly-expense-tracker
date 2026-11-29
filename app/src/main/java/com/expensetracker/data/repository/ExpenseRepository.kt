@@ -3,10 +3,14 @@ package com.expensetracker.data.repository
 import androidx.room.withTransaction
 import com.expensetracker.data.local.ExpenseDatabase
 import com.expensetracker.data.local.dao.CategoryDao
+import com.expensetracker.data.local.dao.MoneySectionDao
 import com.expensetracker.data.local.dao.TransactionDao
 import com.expensetracker.data.local.entity.CategoryEntity
+import com.expensetracker.data.local.entity.MoneySectionEntity
+import com.expensetracker.data.local.entity.MoneySectionEntryEntity
 import com.expensetracker.data.local.entity.TransactionEntity
 import com.expensetracker.data.local.model.CategoryTotal
+import com.expensetracker.data.local.model.MoneySectionWithEntries
 import com.expensetracker.data.local.model.TransactionWithCategory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
@@ -18,13 +22,21 @@ import javax.inject.Singleton
 class ExpenseRepository @Inject constructor(
     private val database: ExpenseDatabase,
     private val transactionDao: TransactionDao,
-    private val categoryDao: CategoryDao
+    private val categoryDao: CategoryDao,
+    private val moneySectionDao: MoneySectionDao
 ) {
     private val seedMutex = Mutex()
+    private val sectionSeedMutex = Mutex()
 
     suspend fun ensureDefaultCategories() = seedMutex.withLock {
         if (categoryDao.countCategories() == 0) {
             categoryDao.insertAll(ExpenseDatabase.DEFAULT_CATEGORIES)
+        }
+    }
+
+    suspend fun ensureDefaultSections() = sectionSeedMutex.withLock {
+        if (moneySectionDao.countSections() == 0) {
+            moneySectionDao.insertSections(ExpenseDatabase.DEFAULT_SECTIONS)
         }
     }
 
@@ -44,6 +56,12 @@ class ExpenseRepository @Inject constructor(
 
     fun getTotalByTypeInRange(type: String, startMillis: Long, endMillis: Long): Flow<Long> =
         transactionDao.getTotalByTypeInRange(type, startMillis, endMillis)
+
+    fun getNetBalanceBefore(beforeMillis: Long): Flow<Long> =
+        transactionDao.getNetBalanceBefore(beforeMillis)
+
+    suspend fun getNetBalanceBeforeOnce(beforeMillis: Long): Long =
+        transactionDao.getNetBalanceBeforeOnce(beforeMillis)
 
     fun getCategoryTotalsInRange(
         type: String,
@@ -69,15 +87,97 @@ class ExpenseRepository @Inject constructor(
     suspend fun getAllTransactionsOnce(): List<TransactionEntity> =
         transactionDao.getAllTransactionsOnce()
 
+    // Money Sections
+    fun getAllSectionsWithEntries(): Flow<List<MoneySectionWithEntries>> =
+        moneySectionDao.getAllSectionsWithEntries()
+
+    suspend fun getAllSectionsOnce(): List<MoneySectionEntity> =
+        moneySectionDao.getAllSectionsOnce()
+
+    suspend fun getAllSectionEntriesOnce(): List<MoneySectionEntryEntity> =
+        moneySectionDao.getAllEntriesOnce()
+
+    suspend fun insertSection(section: MoneySectionEntity): Long =
+        moneySectionDao.insertSection(section)
+
+    suspend fun updateSection(section: MoneySectionEntity) =
+        moneySectionDao.updateSection(section)
+
+    suspend fun deleteSection(section: MoneySectionEntity) =
+        moneySectionDao.deleteSection(section)
+
+    suspend fun insertSectionEntry(entry: MoneySectionEntryEntity): Long =
+        moneySectionDao.insertEntry(entry)
+
+    suspend fun recordSavingsExpense(
+        title: String,
+        amountMinor: Long,
+        note: String?,
+        timestamp: Long
+    ) {
+        ensureDefaultSections()
+        val savingsSection = moneySectionDao.getSectionByKind("SAVINGS") ?: return
+        moneySectionDao.insertEntry(
+            MoneySectionEntryEntity(
+                sectionId = savingsSection.id,
+                title = title,
+                amountMinor = -amountMinor,
+                note = note,
+                timestamp = timestamp,
+                isSettled = false
+            )
+        )
+    }
+
+    suspend fun findUnsettledCreditEntry(sectionId: Long, personName: String): MoneySectionEntryEntity? =
+        moneySectionDao.findUnsettledEntryByTitle(sectionId, personName)
+
+    suspend fun addAmountToCreditEntry(
+        entry: MoneySectionEntryEntity,
+        addedAmountMinor: Long,
+        additionalNote: String?,
+        timestamp: Long
+    ) {
+        val mergedNote = when {
+            additionalNote.isNullOrBlank() -> entry.note
+            entry.note.isNullOrBlank() -> additionalNote.trim()
+            else -> "${entry.note}; ${additionalNote.trim()}"
+        }
+        moneySectionDao.updateEntry(
+            entry.copy(
+                amountMinor = entry.amountMinor + addedAmountMinor,
+                note = mergedNote,
+                timestamp = timestamp
+            )
+        )
+    }
+
+    suspend fun updateSectionEntry(entry: MoneySectionEntryEntity) =
+        moneySectionDao.updateEntry(entry)
+
+    suspend fun deleteSectionEntry(entry: MoneySectionEntryEntity) =
+        moneySectionDao.deleteEntry(entry)
+
     suspend fun replaceAllData(
         categories: List<CategoryEntity>,
-        transactions: List<TransactionEntity>
+        transactions: List<TransactionEntity>,
+        sections: List<MoneySectionEntity> = emptyList(),
+        sectionEntries: List<MoneySectionEntryEntity> = emptyList()
     ) {
         database.withTransaction {
             transactionDao.deleteAll()
             categoryDao.deleteAll()
+            moneySectionDao.deleteAllEntries()
+            moneySectionDao.deleteAllSections()
+
             categoryDao.insertAll(categories)
             transactionDao.insertAll(transactions)
+            if (sections.isNotEmpty()) {
+                moneySectionDao.insertSections(sections)
+                moneySectionDao.insertEntries(sectionEntries)
+            } else {
+                moneySectionDao.insertSections(ExpenseDatabase.DEFAULT_SECTIONS)
+            }
         }
     }
 }

@@ -21,6 +21,7 @@ object PdfReportGenerator {
         outputStream: OutputStream,
         month: YearMonth,
         transactions: List<TransactionWithCategory>,
+        openingBalanceMinor: Long,
         totalIncomeMinor: Long,
         totalExpenseMinor: Long,
         currencySymbol: String
@@ -89,9 +90,17 @@ object PdfReportGenerator {
         y += 20f
 
         // Summary Totals
-        val netMinor = totalIncomeMinor - totalExpenseMinor
+        val netMinor = openingBalanceMinor + totalIncomeMinor - totalExpenseMinor
         canvas.drawText("Summary", MARGIN, y, sectionPaint)
         y += 18f
+        val openingPrefix = if (openingBalanceMinor > 0L) "+" else ""
+        canvas.drawText(
+            "Opening Balance (Carried Forward): $openingPrefix${CurrencyUtils.formatAmount(openingBalanceMinor, currencySymbol)}",
+            MARGIN,
+            y,
+            subtitlePaint
+        )
+        y += 16f
         canvas.drawText("Total Income:   ${CurrencyUtils.formatAmount(totalIncomeMinor, currencySymbol)}", MARGIN, y, incomePaint.apply { textSize = 11f })
         y += 16f
         canvas.drawText("Total Expense:  ${CurrencyUtils.formatAmount(totalExpenseMinor, currencySymbol)}", MARGIN, y, expensePaint.apply { textSize = 11f })

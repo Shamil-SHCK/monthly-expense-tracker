@@ -1,6 +1,8 @@
 package com.expensetracker.data.security
 
 import com.expensetracker.data.local.entity.CategoryEntity
+import com.expensetracker.data.local.entity.MoneySectionEntity
+import com.expensetracker.data.local.entity.MoneySectionEntryEntity
 import com.expensetracker.data.local.entity.TransactionEntity
 import com.expensetracker.data.repository.ExpenseRepository
 import com.google.crypto.tink.subtle.AesGcmJce
@@ -28,9 +30,11 @@ class EncryptedBackupManager @Inject constructor(
 
         val categories = repository.getAllCategoriesOnce()
         val transactions = repository.getAllTransactionsOnce()
+        val sections = repository.getAllSectionsOnce()
+        val sectionEntries = repository.getAllSectionEntriesOnce()
 
         val json = JSONObject().apply {
-            put("version", 1)
+            put("version", 2)
             put("exportedAt", System.currentTimeMillis())
             put("categories", JSONArray().apply {
                 categories.forEach { cat ->
@@ -52,6 +56,30 @@ class EncryptedBackupManager @Inject constructor(
                         put("timestamp", tx.timestamp)
                         put("paymentMode", tx.paymentMode)
                         put("note", tx.note ?: JSONObject.NULL)
+                    })
+                }
+            })
+            put("moneySections", JSONArray().apply {
+                sections.forEach { sec ->
+                    put(JSONObject().apply {
+                        put("id", sec.id)
+                        put("name", sec.name)
+                        put("kind", sec.kind)
+                        put("isDefault", sec.isDefault)
+                        put("createdAt", sec.createdAt)
+                    })
+                }
+            })
+            put("moneySectionEntries", JSONArray().apply {
+                sectionEntries.forEach { entry ->
+                    put(JSONObject().apply {
+                        put("id", entry.id)
+                        put("sectionId", entry.sectionId)
+                        put("title", entry.title)
+                        put("amountMinor", entry.amountMinor)
+                        put("note", entry.note ?: JSONObject.NULL)
+                        put("timestamp", entry.timestamp)
+                        put("isSettled", entry.isSettled)
                     })
                 }
             })
@@ -140,7 +168,45 @@ class EncryptedBackupManager @Inject constructor(
             }
         }
 
-        repository.replaceAllData(categories, transactions)
+        val sections = buildList {
+            val secArray = json.optJSONArray("moneySections")
+            if (secArray != null) {
+                for (i in 0 until secArray.length()) {
+                    val obj = secArray.getJSONObject(i)
+                    add(
+                        MoneySectionEntity(
+                            id = obj.getLong("id"),
+                            name = obj.getString("name"),
+                            kind = obj.getString("kind"),
+                            isDefault = obj.optBoolean("isDefault", false),
+                            createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+                        )
+                    )
+                }
+            }
+        }
+
+        val sectionEntries = buildList {
+            val entryArray = json.optJSONArray("moneySectionEntries")
+            if (entryArray != null) {
+                for (i in 0 until entryArray.length()) {
+                    val obj = entryArray.getJSONObject(i)
+                    add(
+                        MoneySectionEntryEntity(
+                            id = obj.getLong("id"),
+                            sectionId = obj.getLong("sectionId"),
+                            title = obj.getString("title"),
+                            amountMinor = obj.getLong("amountMinor"),
+                            note = if (obj.isNull("note")) null else obj.getString("note"),
+                            timestamp = obj.getLong("timestamp"),
+                            isSettled = obj.optBoolean("isSettled", false)
+                        )
+                    )
+                }
+            }
+        }
+
+        repository.replaceAllData(categories, transactions, sections, sectionEntries)
         return transactions.size
     }
 
